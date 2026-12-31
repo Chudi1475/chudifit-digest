@@ -3,6 +3,7 @@ import { z } from "zod";
 import { tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { startOfWeek, endOfWeek, subWeeks, format } from "date-fns";
+import { summarizeCharges } from "../lib/revenue.ts";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? "", {
   apiVersion: "2024-10-28.acacia" as Stripe.LatestApiVersion,
@@ -56,14 +57,8 @@ export const stripeServer = createSdkMcpServer({
         const { startUtc, endUtc, label } = weekBounds(new Date(), offset);
         const charges = await listChargesBetween(startUtc, endUtc);
 
-        const successful = charges.filter(
-          (c) => c.status === "succeeded" && !c.refunded
-        );
-        const gross = successful.reduce((sum, c) => sum + c.amount, 0);
-        const refundCents = charges.reduce(
-          (sum, c) => sum + (c.amount_refunded ?? 0),
-          0
-        );
+        const { grossCents, refundCents, netCents, chargeCount, refundCount } =
+          summarizeCharges(charges);
 
         return {
           content: [
@@ -72,12 +67,11 @@ export const stripeServer = createSdkMcpServer({
               text: JSON.stringify(
                 {
                   week: label,
-                  gross_usd: Math.round(gross / 100),
+                  gross_usd: Math.round(grossCents / 100),
                   refunds_usd: Math.round(refundCents / 100),
-                  net_usd: Math.round((gross - refundCents) / 100),
-                  charge_count: successful.length,
-                  refund_count: charges.filter((c) => c.amount_refunded > 0)
-                    .length,
+                  net_usd: Math.round(netCents / 100),
+                  charge_count: chargeCount,
+                  refund_count: refundCount,
                 },
                 null,
                 2
