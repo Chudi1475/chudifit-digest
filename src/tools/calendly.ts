@@ -10,6 +10,7 @@ const TZ = process.env.DIGEST_TIMEZONE ?? "America/Chicago";
 type Event = {
   uri: string;
   status: "active" | "canceled";
+  name: string;
   start_time: string;
   end_time: string;
   event_type: string;
@@ -95,7 +96,7 @@ export const calendlyServer = createSdkMcpServer({
         const upcomingCount = active.length - heldCount;
 
         const byType = active.reduce<Record<string, number>>((acc, e) => {
-          acc[e.event_type] = (acc[e.event_type] ?? 0) + 1;
+          acc[e.name] = (acc[e.name] ?? 0) + 1;
           return acc;
         }, {});
 
@@ -131,7 +132,7 @@ export const calendlyServer = createSdkMcpServer({
         const { startUtc, endUtc, label } = weekBounds(offset);
         const events = await fetchEvents(startUtc, endUtc);
         const consults = events.filter((e) =>
-          e.event_type.toLowerCase().includes("consult")
+          (e.name ?? "").toLowerCase().includes("consult")
         );
         return {
           content: [
